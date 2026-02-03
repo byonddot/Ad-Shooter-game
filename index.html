@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Ad-Style Lane Shooter V2</title>
+  <style>
+    body {
+      margin: 0;
+      background: black;
+      overflow: hidden;
+      font-family: Arial;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      margin: auto;
+      background: #111;
+    }
+
+    #ui {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="ui">
+  Score: <span id="score">0</span><br>
+  Damage: <span id="damage">1</span><br>
+  Fire Rate: <span id="rate">1</span>
+</div>
+
+<canvas id="game" width="500" height="700"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let score = 0;
+
+const lanes = [100, 230, 360]; // 3 lanes
+
+let player = {
+  lane: 1,
+  x: lanes[1],
+  y: 600,
+  size: 40,
+  damage: 1,
+  fireRate: 15
+};
+
+let bullets = [];
+let enemies = [];
+let gates = [];
+
+let keys = {};
+
+window.addEventListener("keydown", (e) => keys[e.key] = true);
+window.addEventListener("keyup", (e) => keys[e.key] = false);
+
+//
+// MOBILE TOUCH CONTROLS
+//
+canvas.addEventListener("touchstart", (e) => {
+  let touchX = e.touches[0].clientX;
+
+  if (touchX < window.innerWidth / 2) moveLeft();
+  else moveRight();
+});
+
+function moveLeft() {
+  if (player.lane > 0) player.lane--;
+}
+
+function moveRight() {
+  if (player.lane < 2) player.lane++;
+}
+
+//
+// SPAWN ENEMIES
+//
+function spawnEnemy() {
+  let lane = Math.floor(Math.random() * 3);
+  enemies.push({
+    lane: lane,
+    x: lanes[lane],
+    y: -40,
+    size: 40,
+    hp: 3
+  });
+}
+
+//
+// SPAWN UPGRADE GATES
+//
+function spawnGates() {
+  gates = [];
+
+  let leftUpgrade = Math.random() < 0.5 ? "+5 DMG" : "x2 RATE";
+  let rightUpgrade = Math.random() < 0.5 ? "+5 DMG" : "x2 RATE";
+
+  gates.push({
+    lane: 0,
+    text: leftUpgrade,
+    y: -100
+  });
+
+  gates.push({
+    lane: 2,
+    text: rightUpgrade,
+    y: -100
+  });
+}
+
+//
+// APPLY UPGRADE
+//
+function applyUpgrade(text) {
+  if (text.includes("DMG")) {
+    player.damage += 5;
+  }
+
+  if (text.includes("RATE")) {
+    player.fireRate = Math.max(5, player.fireRate / 2);
+  }
+}
+
+//
+// SHOOT
+//
+function shoot() {
+  bullets.push({
+    lane: player.lane,
+    x: lanes[player.lane] + 18,
+    y: player.y,
+    speed: 10
+  });
+}
+
+let shootTimer = 0;
+let enemyTimer = 0;
+let gateTimer = 0;
+
+function update() {
+
+  // Keyboard lane movement
+  if (keys["ArrowLeft"]) moveLeft();
+  if (keys["ArrowRight"]) moveRight();
+
+  // Shooting
+  shootTimer++;
+  if (shootTimer > player.fireRate) {
+    shoot();
+    shootTimer = 0;
+  }
+
+  // Enemy spawning
+  enemyTimer++;
+  if (enemyTimer > 40) {
+    spawnEnemy();
+    enemyTimer = 0;
+  }
+
+  // Gate spawning every few seconds
+  gateTimer++;
+  if (gateTimer > 400) {
+    spawnGates();
+    gateTimer = 0;
+  }
+
+  // Update bullets
+  bullets.forEach((b, i) => {
+    b.y -= b.speed;
+    if (b.y < -20) bullets.splice(i, 1);
+  });
+
+  // Update enemies
+  enemies.forEach((en, i) => {
+    en.y += 3;
+
+    // Lose if enemy reaches bottom
+    if (en.y > 700) {
+      alert("Game Over! Score: " + score);
+      location.reload();
+    }
+
+    // Bullet collision
+    bullets.forEach((b, bi) => {
+      if (b.lane === en.lane &&
+          b.y < en.y + en.size &&
+          b.y + 10 > en.y) {
+
+        en.hp -= player.damage;
+        bullets.splice(bi, 1);
+
+        if (en.hp <= 0) {
+          enemies.splice(i, 1);
+          score += 10;
+        }
+      }
+    });
+  });
+
+  // Update gates
+  gates.forEach((g, gi) => {
+    g.y += 3;
+
+    // Gate collision with player
+    if (g.lane === player.lane && g.y > 550 && g.y < 650) {
+      applyUpgrade(g.text);
+      gates.splice(gi, 1);
+    }
+
+    // Remove if off screen
+    if (g.y > 800) gates.splice(gi, 1);
+  });
+
+  // Update UI
+  document.getElementById("score").innerText = score;
+  document.getElementById("damage").innerText = player.damage;
+  document.getElementById("rate").innerText =
+    Math.round(15 / player.fireRate * 10) / 10;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Draw lanes
+  ctx.strokeStyle = "#333";
+  ctx.beginPath();
+  ctx.moveTo(170, 0);
+  ctx.lineTo(170, 700);
+  ctx.moveTo(330, 0);
+  ctx.lineTo(330, 700);
+  ctx.stroke();
+
+  // Player
+  player.x = lanes[player.lane];
+  ctx.fillStyle = "lime";
+  ctx.fillRect(player.x, player.y, player.size, player.size);
+
+  // Bullets
+  ctx.fillStyle = "yellow";
+  bullets.forEach((b) => {
+    ctx.fillRect(b.x, b.y, 6, 12);
+  });
+
+  // Enemies
+  ctx.fillStyle = "red";
+  enemies.forEach((en) => {
+    ctx.fillRect(en.x, en.y, en.size, en.size);
+
+    ctx.fillStyle = "white";
+    ctx.fillText(en.hp, en.x + 15, en.y + 25);
+    ctx.fillStyle = "red";
+  });
+
+  // Gates
+  gates.forEach((g) => {
+    ctx.fillStyle = "blue";
+    ctx.fillRect(lanes[g.lane], g.y, 60, 60);
+
+    ctx.fillStyle = "white";
+    ctx.fillText(g.text, lanes[g.lane] - 5, g.y + 35);
+  });
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
